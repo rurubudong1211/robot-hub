@@ -1,8 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import { categoryName, robotName } from "@/lib/content";
-import { pathFor } from "@/lib/i18n";
+import { categoryName, pathFor, robotName } from "@/lib/i18n";
 import type { Category, Locale, Robot } from "@/lib/types";
 
 export function RobotCard({ robot, category, locale }: { robot: Robot; category?: Category; locale: Locale }) {

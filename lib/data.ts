@@ -1,5 +1,4 @@
 import { createClient } from "@supabase/supabase-js";
-import { categories as demoCategories, demoRobots } from "@/lib/content";
 import type { Category, Robot } from "@/lib/types";
 
 function publicClient() {
@@ -46,7 +45,7 @@ function mapRobot(row: Record<string, unknown>): Robot {
 
 export async function getCatalog() {
   const client = publicClient();
-  if (!client) return { robots: demoRobots, categories: demoCategories, isDemo: true };
+  if (!client) return { robots: [], categories: [] };
 
   const [{ data: robotRows, error: robotError }, { data: categoryRows, error: categoryError }] =
     await Promise.all([
@@ -56,13 +55,12 @@ export async function getCatalog() {
 
   if (robotError || categoryError) {
     console.error("Catalog query failed", robotError ?? categoryError);
-    return { robots: demoRobots, categories: demoCategories, isDemo: true };
+    return { robots: [], categories: [] };
   }
 
   return {
     robots: (robotRows ?? []).map((row) => mapRobot(row as Record<string, unknown>)),
     categories: (categoryRows ?? []).map((row) => mapCategory(row as Record<string, unknown>)),
-    isDemo: false,
   };
 }
 
@@ -71,6 +69,5 @@ export async function getRobotBySlug(slug: string) {
   return {
     robot: catalog.robots.find((item) => item.slug === slug) ?? null,
     categories: catalog.categories,
-    isDemo: catalog.isDemo,
   };
 }

@@ -3,8 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { RobotCard } from "@/components/robot-card";
-import { categoryName } from "@/lib/content";
-import { dict } from "@/lib/i18n";
+import { categoryName, dict } from "@/lib/i18n";
 import type { Category, Locale, Robot } from "@/lib/types";
 
 export function RobotExplorer({ robots, categories, locale }: { robots: Robot[]; categories: Category[]; locale: Locale }) {

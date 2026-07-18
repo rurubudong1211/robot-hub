@@ -4,8 +4,7 @@ import { ArrowLeft, ArrowUpRight, Check, CircleDot } from "lucide-react";
 import { InquiryDialog } from "@/components/inquiry-dialog";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { categoryName, robotName } from "@/lib/content";
-import { dict, pathFor } from "@/lib/i18n";
+import { categoryName, dict, pathFor, robotName } from "@/lib/i18n";
 import type { Category, Locale, Robot } from "@/lib/types";
 
 export function RobotDetail({ robot, category, locale }: { robot: Robot; category?: Category; locale: Locale }) {

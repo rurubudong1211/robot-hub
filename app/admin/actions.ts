@@ -4,6 +4,7 @@ import sanitizeHtml from "sanitize-html";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/admin";
+import { nextAvailableSlug, slugify } from "@/lib/slug";
 import { canPublishRobot } from "@/lib/validation";
 import { createServerSupabase, hasSupabaseConfig } from "@/lib/supabase/server";
 
@@ -25,6 +26,17 @@ function specLines(value: FormDataEntryValue | null) {
     const [labelEn = "", labelZh = "", valueEn = "", valueZh = ""] = line.split("|").map((item) => item.trim());
     return { labelEn, labelZh, valueEn, valueZh };
   });
+}
+
+async function createUniqueSlug(
+  supabase: Awaited<ReturnType<typeof requireAdmin>>["supabase"],
+  table: "categories" | "robots",
+  source: string,
+  fallback: string,
+) {
+  const base = slugify(source, fallback);
+  const { data } = await supabase.from(table).select("slug").like("slug", `${base}%`);
+  return nextAvailableSlug(base, data?.map((item) => item.slug) ?? []);
 }
 
 export async function loginAction(formData: FormData) {
@@ -67,19 +79,30 @@ export async function saveRobotAction(formData: FormData) {
   const mainImageUrl = uploadedMain || currentImage;
   let currentGallery: string[] = [];
   let existingPublishedAt: string | null = null;
+  let existingSlug: string | null = null;
   if (id) {
-    const { data: existing } = await supabase.from("robots").select("gallery_urls,published_at").eq("id", id).single();
-    currentGallery = (existing?.gallery_urls as string[] | null) ?? [];
+    const { data: existing } = await supabase.from("robots").select("gallery_urls,published_at,slug").eq("id", id).single();
+    const storedGallery = (existing?.gallery_urls as string[] | null) ?? [];
+    if (formData.get("galleryRetentionMode") === "explicit") {
+      const retainedGallery = new Set(formData.getAll("retainedGalleryImages").map(String));
+      currentGallery = storedGallery.filter((url) => retainedGallery.has(url));
+    } else {
+      currentGallery = storedGallery;
+    }
     existingPublishedAt = existing?.published_at ?? null;
+    existingSlug = existing?.slug ?? null;
   }
   const galleryFiles = formData.getAll("galleryImages").filter((item): item is File => item instanceof File && item.size > 0).slice(0, Math.max(0, 8 - currentGallery.length));
   const uploadedGallery = (await Promise.all(galleryFiles.map((file) => uploadImage(file, id || "new")))).filter((url): url is string => Boolean(url));
   const galleryUrls = [...currentGallery, ...uploadedGallery].slice(0, 8);
 
+  const brand = String(formData.get("brand") ?? "").trim();
+  const model = String(formData.get("model") ?? "").trim();
+  const slug = existingSlug || await createUniqueSlug(supabase, "robots", `${brand}-${model}`, "robot");
   const row = {
-    slug: String(formData.get("slug") ?? "").trim().toLowerCase(),
-    brand: String(formData.get("brand") ?? "").trim(),
-    model: String(formData.get("model") ?? "").trim(),
+    slug,
+    brand,
+    model,
     category_id: String(formData.get("categoryId") ?? ""),
     name_en: String(formData.get("nameEn") ?? "").trim(),
     name_zh: String(formData.get("nameZh") ?? "").trim(),
@@ -120,6 +143,21 @@ export async function saveRobotAction(formData: FormData) {
   redirect(`/admin/robots/${result.data.id}?saved=1`);
 }
 
+export async function publishRobotAction(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  const { data: robot } = await supabase.from("robots").select("id,status,name_en,name_zh,summary_en,summary_zh,description_en,description_zh,capabilities,use_cases,main_image_url,published_at").eq("id", id).single();
+  if (!robot || robot.status !== "draft") redirect("/admin/robots");
+  if (!canPublishRobot({
+    nameEn: robot.name_en, nameZh: robot.name_zh, summaryEn: robot.summary_en, summaryZh: robot.summary_zh,
+    descriptionEn: robot.description_en, descriptionZh: robot.description_zh, capabilities: robot.capabilities ?? [],
+    useCases: robot.use_cases ?? [], mainImageUrl: robot.main_image_url,
+  })) redirect(`/admin/robots/${id}?error=publish`);
+  const { error } = await supabase.from("robots").update({ status: "published", published_at: robot.published_at || new Date().toISOString() }).eq("id", id);
+  if (error) redirect(`/admin/robots/${id}?error=save`);
+  revalidatePath("/"); revalidatePath("/robots"); revalidatePath("/zh"); revalidatePath("/zh/robots"); revalidatePath("/admin/robots");
+  redirect("/admin/robots");
+}
 export async function deleteRobotAction(formData: FormData) {
   const { supabase } = await requireAdmin();
   await supabase.from("robots").delete().eq("id", String(formData.get("id")));
@@ -130,8 +168,14 @@ export async function deleteRobotAction(formData: FormData) {
 export async function saveCategoryAction(formData: FormData) {
   const { supabase } = await requireAdmin();
   const id = String(formData.get("id") ?? "");
-  const row = { slug: String(formData.get("slug") ?? "").trim().toLowerCase(), name_en: String(formData.get("nameEn") ?? "").trim(), name_zh: String(formData.get("nameZh") ?? "").trim() };
-  if (id) await supabase.from("categories").update(row).eq("id", id); else await supabase.from("categories").insert(row);
+  const nameEn = String(formData.get("nameEn") ?? "").trim();
+  const names = { name_en: nameEn, name_zh: String(formData.get("nameZh") ?? "").trim() };
+  if (id) {
+    await supabase.from("categories").update(names).eq("id", id);
+  } else {
+    const slug = await createUniqueSlug(supabase, "categories", nameEn, "category");
+    await supabase.from("categories").insert({ ...names, slug });
+  }
   revalidatePath("/admin/categories"); revalidatePath("/robots"); revalidatePath("/zh/robots");
 }
 
@@ -151,5 +195,6 @@ export async function updateInquiryAction(formData: FormData) {
 export async function deleteInquiryAction(formData: FormData) {
   const { supabase } = await requireAdmin();
   await supabase.from("inquiries").delete().eq("id", String(formData.get("id")));
-  redirect("/admin/inquiries");
+  revalidatePath("/admin");
+  revalidatePath("/admin/inquiries");
 }

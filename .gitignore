@@ -8,3 +8,5 @@ coverage/
 *.tsbuildinfo
 .agents
 .impeccable
+.idea
+.audit
