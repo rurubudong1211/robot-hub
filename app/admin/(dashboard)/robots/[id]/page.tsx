@@ -1,0 +1,4 @@
+import { notFound } from "next/navigation";
+import { RobotEditor } from "@/components/admin/robot-editor";
+import { requireAdmin } from "@/lib/admin";
+export default async function EditRobotPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; saved?: string }> }) { const { id } = await params; const query = await searchParams; const { supabase } = await requireAdmin(); const [{ data: robot }, { data: categories }] = await Promise.all([supabase.from("robots").select("*").eq("id", id).single(), supabase.from("categories").select("id,name_zh,name_en").order("name_zh")]); if (!robot) notFound(); return <><header className="admin-page-header"><div><p>机器人目录</p><h1>{robot.name_zh || robot.model}</h1></div></header><RobotEditor robot={robot} categories={categories ?? []} error={query.error} saved={query.saved === "1"} /></>; }
